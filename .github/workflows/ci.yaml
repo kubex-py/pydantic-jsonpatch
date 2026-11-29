@@ -1,0 +1,22 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ci:
+    uses: kubex-py/.github/.github/workflows/python-ci.yml@main
+    with:
+      # The versions in the classifiers. Free-threaded builds come with PATCH-6 (#7).
+      python-versions: '["3.10", "3.11", "3.12", "3.13", "3.14"]'
+      mypy-args: src tests
+      docs: true
