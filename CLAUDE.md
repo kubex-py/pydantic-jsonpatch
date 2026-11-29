@@ -22,11 +22,11 @@ The version lives in `src/pydantic_jsonpatch/__version__.py` (`VERSION`), read b
 ## Architecture
 
 - `models.py`: one model per operation (`JsonPatchAdd`, `JsonPatchRemove`, `JsonPatchReplace`, `JsonPatchMove`, `JsonPatchCopy`, `JsonPatchTest`). Each has a `Literal[Operation.X]` `op` with a default, so the op is implied when constructing in Python.
-- `JsonPatchItem` is the `Annotated[Union[...], Field(discriminator="op")]` union of the six. `JsonPatch` is a `RootModel[list[JsonPatchItem]]` with builder methods (`add`, `remove`, `replace`, `move`, `copy`, `test`) that append and return `self`, and `serialize()`, which is `model_dump_json(by_alias=True)`.
-- `from` is a Python keyword: `JsonPatchMove` and `JsonPatchCopy` declare `from_: JsonPointer = Field(alias="from")` and accept both names. Serializing without `by_alias=True` writes `from_`, which is not valid JSON Patch.
+- `JsonPatchOperation` is the `Annotated[Union[...], Field(discriminator="op")]` union of the six. `JsonPatch` is a `RootModel[list[JsonPatchOperation]]` with builder methods (`add`, `remove`, `replace`, `move`, `copy`, `test`) that append and return `self`, and `serialize()`, which is `model_dump_json(by_alias=True)`.
+- `from` is a Python keyword: `JsonPatchMove` and `JsonPatchCopy` declare `from_: JsonPointer = Field(alias="from")` and accept both names through `ConfigDict(populate_by_name=True)`. Don't switch to `validate_by_name`/`validate_by_alias`: they need pydantic>=2.11, and the floor is 2.0. Serializing without `by_alias=True` writes `from_`, which is not valid JSON Patch.
 - `JsonPatchMove` rejects a `from` that is a proper prefix of `path` (RFC 6902 §4.4), comparing `JsonPointer.tokens`.
 - `JsonPatch.copy` overrides pydantic's deprecated `BaseModel.copy` on purpose (hence the `type: ignore[override]`).
-- `constants.py`: `HTTP_CONTENT_TYPE_HEADER = "application/json-patch+json"`.
+- `constants.py`: `HTTP_CONTENT_TYPE_HEADER = "application/json-patch+json"`, also `JsonPatch.content_type_header` (a `ClassVar`, not a field). Per kubex-py/.github#7 (D5) the library stays generic: `serialize()` takes no arguments, and kubex adapts its request builder to it.
 
 ## Public API
 

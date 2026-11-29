@@ -6,3 +6,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+## [0.1.0b1] - 2026-11-29
+
+First release.
+
+### Added
+
+- Pydantic models for the six RFC 6902 operations: `JsonPatchAdd`, `JsonPatchRemove`,
+  `JsonPatchReplace`, `JsonPatchMove`, `JsonPatchCopy` and `JsonPatchTest`. `path` and `from`
+  are `JsonPointer`s from pydantic-jsonpointer, validated per RFC 6901. `op` defaults to the
+  model's operation, an `Operation` enum member.
+- `JsonPatchOperation`, the union of the six models, discriminated by `op`.
+- `JsonPatch`, a `RootModel` list of operations, with chaining builder methods (`add`,
+  `remove`, `replace`, `move`, `copy`, `test`) and `serialize()`, which writes the JSON
+  document with `from` spelled `from`.
+- `from` is a Python keyword, so the models call it `from_`. They accept `from_=` in Python
+  and `from` in data (`populate_by_name`, which works from pydantic 2.0).
+- `JsonPatchMove` rejects a `from` that is a proper prefix of `path` (RFC 6902, section 4.4).
+- The media type `application/json-patch+json`, as `JsonPatch.content_type_header` and the
+  constant `HTTP_CONTENT_TYPE_HEADER`.

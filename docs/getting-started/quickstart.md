@@ -42,16 +42,15 @@ patch.serialize()
     `model_dump_json()` and `model_dump()` write the field name `from_` unless you pass
     `by_alias=True`. `serialize()` does that for you.
 
-`HTTP_CONTENT_TYPE_HEADER` is the media type for a JSON Patch request body:
+`JsonPatch.content_type_header` (also importable as the constant `HTTP_CONTENT_TYPE_HEADER`) is the media type for a JSON Patch request body:
 
 ```python
 import httpx
-from pydantic_jsonpatch import HTTP_CONTENT_TYPE_HEADER
 
 httpx.patch(
     url,
     content=patch.serialize(),
-    headers={"Content-Type": HTTP_CONTENT_TYPE_HEADER},  # application/json-patch+json
+    headers={"Content-Type": patch.content_type_header},  # application/json-patch+json
 )
 ```
 
@@ -69,13 +68,13 @@ move.path.tokens   # ('b',)
 move.from_.tokens  # ('a',)
 ```
 
-For a single operation, use `JsonPatchItem`, the discriminated union of the six models:
+For a single operation, use `JsonPatchOperation`, the discriminated union of the six models:
 
 ```python
 from pydantic import TypeAdapter
-from pydantic_jsonpatch import JsonPatchItem
+from pydantic_jsonpatch import JsonPatchOperation
 
-TypeAdapter(JsonPatchItem).validate_python({"op": "add", "path": "/x", "value": 1})
+TypeAdapter(JsonPatchOperation).validate_python({"op": "add", "path": "/x", "value": 1})
 # JsonPatchAdd(op=<Operation.ADD: 'add'>, path='/x', value=1)
 ```
 

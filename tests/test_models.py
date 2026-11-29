@@ -4,15 +4,16 @@ import json
 from typing import Any
 
 import pytest
-from pydantic import TypeAdapter, ValidationError
+from pydantic import BaseModel, TypeAdapter, ValidationError
 from pydantic_jsonpointer import JsonPointer
 
+from pydantic_jsonpatch import HTTP_CONTENT_TYPE_HEADER
 from pydantic_jsonpatch.models import (
     JsonPatch,
     JsonPatchAdd,
     JsonPatchCopy,
-    JsonPatchItem,
     JsonPatchMove,
+    JsonPatchOperation,
     JsonPatchRemove,
     JsonPatchReplace,
     JsonPatchTest,
@@ -76,7 +77,7 @@ def test_json_patch_move_from_alias_in_json() -> None:
     assert raw["from"] == "/c/d"
 
 
-_adapter: TypeAdapter[JsonPatchItem] = TypeAdapter(JsonPatchItem)
+_adapter: TypeAdapter[JsonPatchOperation] = TypeAdapter(JsonPatchOperation)
 
 _DISPATCH_CASES: list[tuple[dict[str, Any], type[Any]]] = [
     ({"op": "add", "path": "/x", "value": 1}, JsonPatchAdd),
@@ -166,6 +167,12 @@ def test_serialize_all_operations() -> None:
         {"op": "copy", "path": "/f", "from": "/g"},
         {"op": "test", "path": "/h", "value": True},
     ]
+
+
+def test_content_type_header() -> None:
+    assert JsonPatch.content_type_header == "application/json-patch+json"
+    assert JsonPatch.content_type_header == HTTP_CONTENT_TYPE_HEADER
+    assert "content_type_header" not in JsonPatch.model_fields
 
 
 @pytest.mark.parametrize(
@@ -352,3 +359,18 @@ def test_json_patch_round_trip() -> None:
     serialized = original.serialize()
     restored = JsonPatch.model_validate_json(serialized)
     assert json.loads(restored.serialize()) == json.loads(serialized)
+
+
+@pytest.mark.parametrize("model", [JsonPatchMove, JsonPatchCopy])
+def test_from_alias_config_supports_pydantic_floor(model: type[BaseModel]) -> None:
+    """`validate_by_name`/`validate_by_alias` need pydantic>=2.11 (the floor is
+    2.0); `populate_by_name` accepts both `from_=` and `from` everywhere.
+
+    Unlike kubex's copy of this test, it doesn't assert that `validate_by_*` are
+    absent from `model_config`: pydantic 2.13 derives them from `populate_by_name`
+    there (2.14 doesn't). Running against pydantic 2.0 itself is PATCH-6's job.
+    """
+    assert model.model_config.get("populate_by_name") is True
+    by_name = model(path="/a", from_="/b")
+    by_alias = model.model_validate({"path": "/a", "from": "/b"})
+    assert by_name == by_alias

@@ -11,18 +11,16 @@ serializes patch documents; applying a patch to a document is not implemented ye
 
 ## Install
 
-Not on PyPI yet. Until the first release:
-
 ```shell
-pip install git+https://github.com/kubex-py/pydantic-jsonpatch
+pip install pydantic-jsonpatch
 ```
 
-Python 3.10–3.14, Pydantic 2.
+Python 3.10–3.14, Pydantic 2. The current release is a beta.
 
 ## Example
 
 ```python
-from pydantic_jsonpatch import HTTP_CONTENT_TYPE_HEADER, JsonPatch, JsonPatchMove
+from pydantic_jsonpatch import JsonPatch, JsonPatchMove
 
 patch = (
     JsonPatch()
@@ -32,7 +30,7 @@ patch = (
 patch.serialize()
 # '[{"op":"replace","path":"/spec/replicas","value":3},
 #   {"op":"move","path":"/metadata/labels/app","from":"/metadata/labels/name"}]'
-HTTP_CONTENT_TYPE_HEADER  # 'application/json-patch+json'
+patch.content_type_header  # 'application/json-patch+json'
 
 parsed = JsonPatch.model_validate_json('[{"op": "move", "path": "/b", "from": "/a"}]')
 assert isinstance(parsed.root[0], JsonPatchMove)
