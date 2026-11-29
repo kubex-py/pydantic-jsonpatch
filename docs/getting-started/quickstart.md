@@ -5,7 +5,7 @@
 `JsonPatch()` starts an empty patch. Each builder method appends one operation and returns the patch, so calls chain:
 
 ```python
-from pydantic_jsonpatch import JsonPatch
+from pydantic_jsonpatcher import JsonPatch
 
 patch = (
     JsonPatch()
@@ -23,7 +23,7 @@ patch = (
 You can also build the operation models yourself and pass a list:
 
 ```python
-from pydantic_jsonpatch import JsonPatch, JsonPatchAdd, JsonPatchRemove
+from pydantic_jsonpatcher import JsonPatch, JsonPatchAdd, JsonPatchRemove
 
 patch = JsonPatch([JsonPatchAdd(path="/a", value=1), JsonPatchRemove(path="/b")])
 ```
@@ -59,7 +59,7 @@ httpx.patch(
 `JsonPatch` validates like any Pydantic model. The `op` member picks the model for each operation:
 
 ```python
-from pydantic_jsonpatch import JsonPatch, JsonPatchMove
+from pydantic_jsonpatcher import JsonPatch, JsonPatchMove
 
 patch = JsonPatch.model_validate_json('[{"op": "move", "path": "/b", "from": "/a"}]')
 move = patch.root[0]
@@ -72,7 +72,7 @@ For a single operation, use `JsonPatchOperation`, the discriminated union of the
 
 ```python
 from pydantic import TypeAdapter
-from pydantic_jsonpatch import JsonPatchOperation
+from pydantic_jsonpatcher import JsonPatchOperation
 
 TypeAdapter(JsonPatchOperation).validate_python({"op": "add", "path": "/x", "value": 1})
 # JsonPatchAdd(op=<Operation.ADD: 'add'>, path='/x', value=1)
@@ -82,7 +82,7 @@ TypeAdapter(JsonPatchOperation).validate_python({"op": "add", "path": "/x", "val
 
 ```python
 from pydantic import BaseModel
-from pydantic_jsonpatch import JsonPatch
+from pydantic_jsonpatcher import JsonPatch
 
 
 class PatchRequest(BaseModel):

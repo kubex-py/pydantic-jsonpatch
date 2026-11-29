@@ -24,5 +24,5 @@ Pages live under `docs/`. The API reference is rendered from the docstrings (Goo
 
 - `ci.yaml` runs the organization's reusable workflow (`kubex-py/.github`): pre-commit, ruff, mypy, pytest on Python 3.10–3.14, and a strict docs build.
 - `publish-test.yaml` publishes a `.dev` build of every pull request to TestPyPI.
-- `publish.yaml` publishes to PyPI when a `v*` tag is pushed. The tag must be on `main` and match `VERSION` in `src/pydantic_jsonpatch/__version__.py`.
+- `publish.yaml` publishes to PyPI when a `v*` tag is pushed. The tag must be on `main` and match `VERSION` in `src/pydantic_jsonpatcher/__version__.py`.
 - `docs.yaml` deploys the site to GitHub Pages on every push to `main`. There is one version of the docs: the latest `main`.

@@ -1245,7 +1245,7 @@ wheels = [
 ]
 
 [[package]]
-name = "pydantic-jsonpatch"
+name = "pydantic-jsonpatcher"
 source = { editable = "." }
 dependencies = [
     { name = "pydantic" },

@@ -1,9 +1,9 @@
 # Publishes a .dev build of every pull request from this repository to TestPyPI.
 #
-# TestPyPI trusted publisher, at https://test.pypi.org/manage/project/pydantic-jsonpatch/settings/publishing/
+# TestPyPI trusted publisher, at https://test.pypi.org/manage/project/pydantic-jsonpatcher/settings/publishing/
 # (or as a pending publisher before the first upload):
 #   Owner:         kubex-py
-#   Repository:    pydantic-jsonpatch
+#   Repository:    pydantic-jsonpatcher
 #   Workflow name: publish-test.yaml
 #   Environment:   test-pypi
 
@@ -22,7 +22,7 @@ jobs:
     if: github.event.pull_request.head.repo.full_name == github.repository
     uses: kubex-py/.github/.github/workflows/python-build.yml@main
     with:
-      dev-version-file: src/pydantic_jsonpatch/__version__.py
+      dev-version-file: src/pydantic_jsonpatcher/__version__.py
 
   publish:
     needs: build

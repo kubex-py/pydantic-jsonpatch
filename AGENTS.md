@@ -17,7 +17,7 @@ Prefer `mise run <task>` where available, otherwise use `uv run`:
 
 ## Version
 
-Bump `VERSION` in `src/pydantic_jsonpatch/__version__.py`, never in `pyproject.toml`.
+Bump `VERSION` in `src/pydantic_jsonpatcher/__version__.py`, never in `pyproject.toml`.
 
 ## Invariants
 
@@ -27,8 +27,8 @@ Bump `VERSION` in `src/pydantic_jsonpatch/__version__.py`, never in `pyproject.t
 
 ## Repository layout
 
-- `src/pydantic_jsonpatch/`: `models.py`, `constants.py`, `__init__.py`, `__version__.py`
+- `src/pydantic_jsonpatcher/`: `models.py`, `constants.py`, `__init__.py`, `__version__.py`
 - `tests/`: `test_models.py`
-- `docs/`: MkDocs source, deployed to https://pydantic-jsonpatch.codemageddon.me/
+- `docs/`: MkDocs source, deployed to https://pydantic-jsonpatcher.codemageddon.me/
 
 Full architecture notes are in `CLAUDE.md`.

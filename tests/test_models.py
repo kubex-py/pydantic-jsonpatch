@@ -7,8 +7,8 @@ import pytest
 from pydantic import BaseModel, TypeAdapter, ValidationError
 from pydantic_jsonpointer import JsonPointer
 
-from pydantic_jsonpatch import HTTP_CONTENT_TYPE_HEADER
-from pydantic_jsonpatch.models import (
+from pydantic_jsonpatcher import HTTP_CONTENT_TYPE_HEADER
+from pydantic_jsonpatcher.models import (
     JsonPatch,
     JsonPatchAdd,
     JsonPatchCopy,

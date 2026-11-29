@@ -1,9 +1,9 @@
 # Publishes to PyPI when a release tag is pushed.
 #
-# PyPI trusted publisher, at https://pypi.org/manage/project/pydantic-jsonpatch/settings/publishing/
+# PyPI trusted publisher, at https://pypi.org/manage/project/pydantic-jsonpatcher/settings/publishing/
 # (or as a pending publisher of the PyPI organization `kubex` before the first release):
 #   Owner:         kubex-py
-#   Repository:    pydantic-jsonpatch
+#   Repository:    pydantic-jsonpatcher
 #   Workflow name: publish.yaml
 #   Environment:   pypi
 

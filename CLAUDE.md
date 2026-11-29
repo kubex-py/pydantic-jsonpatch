@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-`pydantic-jsonpatch` is a set of Pydantic 2.x models for JSON Patch (RFC 6902) documents. Paths are `JsonPointer` values from `pydantic-jsonpointer` (the sibling repo kubex-py/pydantic-jsonpointer). The package builds, validates, parses and serializes patches; it does not apply them to documents yet (PATCH-5, #6).
+`pydantic-jsonpatcher` is a set of Pydantic 2.x models for JSON Patch (RFC 6902) documents. Paths are `JsonPointer` values from `pydantic-jsonpointer` (the sibling repo kubex-py/pydantic-jsonpointer). The package builds, validates, parses and serializes patches; it does not apply them to documents yet (PATCH-5, #6).
 
 ## Toolchain
 
@@ -17,7 +17,7 @@ Dev tooling is pinned through `mise.toml` (Python 3.10–3.14, `uv` latest, `pre
 - Docs: `mise run docs:serve`, `mise run docs:build` (strict)
 - Build: `uv build`
 
-The version lives in `src/pydantic_jsonpatch/__version__.py` (`VERSION`), read by hatch. Bump it there, not in `pyproject.toml`.
+The version lives in `src/pydantic_jsonpatcher/__version__.py` (`VERSION`), read by hatch. Bump it there, not in `pyproject.toml`.
 
 ## Architecture
 
@@ -30,4 +30,4 @@ The version lives in `src/pydantic_jsonpatch/__version__.py` (`VERSION`), read b
 
 ## Public API
 
-`src/pydantic_jsonpatch/__init__.py` re-exports the names in `__all__`. kubex (kubex-py/kubex) will use this package instead of its own `kubex.core.json_patch` (the MIG epic), so treat the public names and their behaviour as an API: see PATCH-4 (#5) for the parity work.
+`src/pydantic_jsonpatcher/__init__.py` re-exports the names in `__all__`. kubex (kubex-py/kubex) will use this package instead of its own `kubex.core.json_patch` (the MIG epic), so treat the public names and their behaviour as an API: see PATCH-4 (#5) for the parity work.

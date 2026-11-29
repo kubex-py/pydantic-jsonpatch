@@ -1,8 +1,8 @@
-site_name: pydantic-jsonpatch
-site_url: https://pydantic-jsonpatch.codemageddon.me/
+site_name: pydantic-jsonpatcher
+site_url: https://pydantic-jsonpatcher.codemageddon.me/
 site_description: JSON Patch (RFC 6902) models for Pydantic 2.x.
-repo_url: https://github.com/kubex-py/pydantic-jsonpatch
-repo_name: kubex-py/pydantic-jsonpatch
+repo_url: https://github.com/kubex-py/pydantic-jsonpatcher
+repo_name: kubex-py/pydantic-jsonpatcher
 edit_uri: edit/main/docs/
 
 docs_dir: docs
