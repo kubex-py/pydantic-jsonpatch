@@ -1,3 +1,5 @@
+"""Pydantic models for JSON Patch (RFC 6902) documents and their operations."""
+
 from __future__ import annotations
 
 from enum import Enum
@@ -8,6 +10,8 @@ from pydantic_jsonpointer import JsonPointer
 
 
 class Operation(str, Enum):
+    """The six JSON Patch operation names, the values of the `op` member."""
+
     ADD = "add"
     REMOVE = "remove"
     REPLACE = "replace"
@@ -17,23 +21,36 @@ class Operation(str, Enum):
 
 
 class JsonPatchAdd(BaseModel):
+    """`add`: add `value` at `path`, or insert it into an array."""
+
     op: Literal[Operation.ADD] = Operation.ADD
     path: JsonPointer
     value: Any
 
 
 class JsonPatchRemove(BaseModel):
+    """`remove`: remove the value at `path`."""
+
     op: Literal[Operation.REMOVE] = Operation.REMOVE
     path: JsonPointer
 
 
 class JsonPatchReplace(BaseModel):
+    """`replace`: replace the value at `path` with `value`."""
+
     op: Literal[Operation.REPLACE] = Operation.REPLACE
     path: JsonPointer
     value: Any
 
 
 class JsonPatchMove(BaseModel):
+    """`move`: move the value at `from` to `path`.
+
+    The `from` member is the `from_` field (`from` is a Python keyword). Validation
+    fails when `from` is a proper prefix of `path`, since a value can't be moved into
+    one of its own children (RFC 6902, section 4.4).
+    """
+
     model_config = ConfigDict(populate_by_name=True)
     op: Literal[Operation.MOVE] = Operation.MOVE
     path: JsonPointer
@@ -53,6 +70,11 @@ class JsonPatchMove(BaseModel):
 
 
 class JsonPatchCopy(BaseModel):
+    """`copy`: copy the value at `from` to `path`.
+
+    The `from` member is the `from_` field (`from` is a Python keyword).
+    """
+
     model_config = ConfigDict(validate_by_name=True, validate_by_alias=True)
     op: Literal[Operation.COPY] = Operation.COPY
     path: JsonPointer
@@ -60,6 +82,8 @@ class JsonPatchCopy(BaseModel):
 
 
 class JsonPatchTest(BaseModel):
+    """`test`: check that the value at `path` equals `value`."""
+
     op: Literal[Operation.TEST] = Operation.TEST
     path: JsonPointer
     value: Any
@@ -89,19 +113,23 @@ class JsonPatch(RootModel[list[JsonPatchItem]]):
     root: list[JsonPatchItem] = []
 
     def add(self, path: str, value: Any) -> JsonPatch:
+        """Append an `add` operation and return this patch."""
         self.root.append(JsonPatchAdd(path=path, value=value))
         return self
 
     def remove(self, path: str) -> JsonPatch:
+        """Append a `remove` operation and return this patch."""
         self.root.append(JsonPatchRemove(path=path))
         return self
 
     def replace(self, path: str, value: Any) -> JsonPatch:
+        """Append a `replace` operation and return this patch."""
         self.root.append(JsonPatchReplace(path=path, value=value))
 
         return self
 
     def move(self, path: str, *, from_: str) -> JsonPatch:
+        """Append a `move` operation and return this patch."""
         self.root.append(
             JsonPatchMove(path=path, from_=from_)  # ty: ignore[missing-argument, unknown-argument]
         )
@@ -110,14 +138,21 @@ class JsonPatch(RootModel[list[JsonPatchItem]]):
     def copy(  # type: ignore[override]  # ty: ignore[invalid-method-override]
         self, path: str, *, from_: str
     ) -> JsonPatch:
+        """Append a `copy` operation and return this patch.
+
+        This overrides `BaseModel.copy`, which pydantic deprecates in favour of
+        `model_copy`.
+        """
         self.root.append(
             JsonPatchCopy(path=path, from_=from_)  # ty: ignore[missing-argument, unknown-argument]
         )
         return self
 
     def test(self, path: str, value: Any) -> JsonPatch:
+        """Append a `test` operation and return this patch."""
         self.root.append(JsonPatchTest(path=path, value=value))
         return self
 
     def serialize(self) -> str:
+        """Return the patch as a JSON string, with `from` members spelled `from`."""
         return self.model_dump_json(by_alias=True)

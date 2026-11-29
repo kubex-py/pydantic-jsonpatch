@@ -13,12 +13,15 @@ maintainers = [
 ]
 dependencies = [
     "pydantic>=2.0,<3",
-    "pydantic-jsonpointer",
+    # Pre-1.0 minor releases may break; widen to >=1,<2 after pointer 1.0 (PATCH-7).
+    "pydantic-jsonpointer>=0.1.0b1,<0.2",
 ]
 classifiers = [
   "Development Status :: 4 - Beta",
   "Intended Audience :: Developers",
-  "Topic :: Software Development :: Build Tools",
+  "Topic :: Software Development :: Libraries :: Python Modules",
+  "Framework :: Pydantic",
+  "Framework :: Pydantic :: 2",
   "License :: OSI Approved :: MIT License",
   "Programming Language :: Python :: 3",
   "Programming Language :: Python :: 3.10",
@@ -26,6 +29,7 @@ classifiers = [
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
   "Programming Language :: Python :: 3.14",
+  "Typing :: Typed",
 ]
 
 [project.urls]
@@ -48,9 +52,6 @@ plugins = [
     "pydantic.mypy"
 ]
 
-[tool.uv.sources]
-pydantic-jsonpointer = { path = "../pydantic-jsonpointer", editable = true }
-
 [dependency-groups]
 dev = [
     "mypy>=2,<3",
@@ -58,3 +59,15 @@ dev = [
     "pytest-cov>=7.1.0",
     "ruff>=0.15.13",
 ]
+docs = [
+    "mkdocs>=1.6",
+    "mkdocs-material>=9.5",
+    "mkdocstrings[python]>=0.26",
+    "pymdown-extensions>=10.11",
+]
+
+[tool.ruff.lint]
+extend-select = ["I"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

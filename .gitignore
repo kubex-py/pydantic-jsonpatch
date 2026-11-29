@@ -1,2 +1,7 @@
-__pycache__/
 .coverage
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+site/
+.worktrees/
