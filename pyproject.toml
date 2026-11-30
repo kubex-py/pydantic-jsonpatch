@@ -1,5 +1,5 @@
 [project]
-name = "pydantic-jsonpatch"
+name = "pydantic-jsonpatcher"
 dynamic = ["version"]
 description = "JSON Patch (RFC6902) implementation for Pydantic"
 readme = "README.md"
@@ -33,18 +33,18 @@ classifiers = [
 ]
 
 [project.urls]
-Homepage = "https://pydantic-jsonpatch.codemageddon.me/"
-Repository = "https://github.com/kubex-py/pydantic-jsonpatch.git"
-Issues = "https://github.com/kubex-py/pydantic-jsonpatch/issues"
-Changelog = "https://github.com/kubex-py/pydantic-jsonpatch/blob/main/CHANGELOG.md"
-Documentation = "https://pydantic-jsonpatch.codemageddon.me/"
+Homepage = "https://pydantic-jsonpatcher.codemageddon.me/"
+Repository = "https://github.com/kubex-py/pydantic-jsonpatcher.git"
+Issues = "https://github.com/kubex-py/pydantic-jsonpatcher/issues"
+Changelog = "https://github.com/kubex-py/pydantic-jsonpatcher/blob/main/CHANGELOG.md"
+Documentation = "https://pydantic-jsonpatcher.codemageddon.me/"
 
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.version]
-path = "src/pydantic_jsonpatch/__version__.py"
+path = "src/pydantic_jsonpatcher/__version__.py"
 
 [tool.mypy]
 strict = true

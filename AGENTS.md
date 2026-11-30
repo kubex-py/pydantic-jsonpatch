@@ -17,18 +17,18 @@ Prefer `mise run <task>` where available, otherwise use `uv run`:
 
 ## Version
 
-Bump `VERSION` in `src/pydantic_jsonpatch/__version__.py`, never in `pyproject.toml`.
+Bump `VERSION` in `src/pydantic_jsonpatcher/__version__.py`, never in `pyproject.toml`.
 
 ## Invariants
 
 - `from` is spelled `from_` in Python (`Field(alias="from")`). Serialize with `by_alias=True` (or `JsonPatch.serialize()`); without it the output has `from_`.
-- `JsonPatchItem` is discriminated by `op`. A new operation model needs a `Literal[Operation.X]` `op` with a default, an `Operation` member, and a place in the union.
+- `JsonPatchOperation` is discriminated by `op`. A new operation model needs a `Literal[Operation.X]` `op` with a default, an `Operation` member, and a place in the union.
 - Builder methods on `JsonPatch` append to `root` and return `self`.
 
 ## Repository layout
 
-- `src/pydantic_jsonpatch/`: `models.py`, `constants.py`, `__init__.py`, `__version__.py`
+- `src/pydantic_jsonpatcher/`: `models.py`, `constants.py`, `__init__.py`, `__version__.py`
 - `tests/`: `test_models.py`
-- `docs/`: MkDocs source, deployed to https://pydantic-jsonpatch.codemageddon.me/
+- `docs/`: MkDocs source, deployed to https://pydantic-jsonpatcher.codemageddon.me/
 
 Full architecture notes are in `CLAUDE.md`.

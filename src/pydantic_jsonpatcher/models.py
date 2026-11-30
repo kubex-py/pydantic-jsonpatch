@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 from enum import Enum
-from typing import Annotated, Any, Literal, Union
+from typing import Annotated, Any, ClassVar, Literal, Union
 
 from pydantic import BaseModel, ConfigDict, Field, RootModel, model_validator
 from pydantic_jsonpointer import JsonPointer
+
+from .constants import HTTP_CONTENT_TYPE_HEADER
 
 
 class Operation(str, Enum):
@@ -75,7 +77,9 @@ class JsonPatchCopy(BaseModel):
     The `from` member is the `from_` field (`from` is a Python keyword).
     """
 
-    model_config = ConfigDict(validate_by_name=True, validate_by_alias=True)
+    # populate_by_name, not validate_by_name/validate_by_alias (pydantic>=2.11), keeps
+    # the pydantic>=2.0 floor: both accept `from_=` in Python and `from` in data.
+    model_config = ConfigDict(populate_by_name=True)
     op: Literal[Operation.COPY] = Operation.COPY
     path: JsonPointer
     from_: JsonPointer = Field(alias="from")
@@ -89,7 +93,7 @@ class JsonPatchTest(BaseModel):
     value: Any
 
 
-JsonPatchItem = Annotated[
+JsonPatchOperation = Annotated[
     Union[
         JsonPatchAdd,
         JsonPatchRemove,
@@ -102,7 +106,7 @@ JsonPatchItem = Annotated[
 ]
 
 
-class JsonPatch(RootModel[list[JsonPatchItem]]):
+class JsonPatch(RootModel[list[JsonPatchOperation]]):
     """RFC 6902 JSON Patch document.
 
     Can be constructed directly or built incrementally via chaining::
@@ -110,7 +114,10 @@ class JsonPatch(RootModel[list[JsonPatchItem]]):
         patch = JsonPatch().add("/a", 1).remove("/b").replace("/c", "new")
     """
 
-    root: list[JsonPatchItem] = []
+    content_type_header: ClassVar[str] = HTTP_CONTENT_TYPE_HEADER
+    """The media type of a serialized patch, `application/json-patch+json`."""
+
+    root: list[JsonPatchOperation] = []
 
     def add(self, path: str, value: Any) -> JsonPatch:
         """Append an `add` operation and return this patch."""
