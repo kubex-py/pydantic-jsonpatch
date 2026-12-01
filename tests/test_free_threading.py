@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+import os
 import subprocess
 import sys
 import sysconfig
@@ -15,14 +17,23 @@ from pydantic_jsonpatcher import JsonPatch
     reason="needs a free-threaded build",
 )
 def test_import_does_not_enable_the_gil() -> None:
-    # In a subprocess: pytest's own plugins must not decide the result.
+    # In a subprocess: pytest's own plugins must not decide the result, and neither must
+    # PYTHON_GIL.
+    env = {name: value for name, value in os.environ.items() if name != "PYTHON_GIL"}
     code = "import sys, pydantic_jsonpatcher; sys.exit(sys._is_gil_enabled())"
-    subprocess.run([sys.executable, "-c", code], check=True)
+    subprocess.run([sys.executable, "-c", code], check=True, env=env)
 
 
 def test_patches_can_be_built_and_parsed_in_threads() -> None:
     def round_trip(n: int) -> bool:
         patch = JsonPatch().add(f"/{n}", n).move("/a", from_="/b").remove(f"/{n}")
+        # Compared with what this thread asked for: a patch with operations of another
+        # thread is also equal to its own round trip.
+        assert json.loads(patch.serialize()) == [
+            {"op": "add", "path": f"/{n}", "value": n},
+            {"op": "move", "path": "/a", "from": "/b"},
+            {"op": "remove", "path": f"/{n}"},
+        ]
         return JsonPatch.model_validate_json(patch.serialize()) == patch
 
     with ThreadPoolExecutor(max_workers=8) as pool:
