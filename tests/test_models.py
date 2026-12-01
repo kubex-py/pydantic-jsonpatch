@@ -17,6 +17,7 @@ from pydantic_jsonpatcher.models import (
     JsonPatchRemove,
     JsonPatchReplace,
     JsonPatchTest,
+    Operation,
 )
 
 _OP_CONSTRUCTION_CASES: list[tuple[type[Any], dict[str, Any], dict[str, Any]]] = [
@@ -374,3 +375,10 @@ def test_from_alias_config_supports_pydantic_floor(model: type[BaseModel]) -> No
     by_name = model(path="/a", from_="/b")
     by_alias = model.model_validate({"path": "/a", "from": "/b"})
     assert by_name == by_alias
+
+
+@pytest.mark.parametrize("op", list(Operation))
+def test_operation_formats_as_its_value(op: Operation) -> None:
+    assert str(op) == op.value
+    assert f"{op}" == op.value
+    assert f"{op:>8}" == op.value.rjust(8)
