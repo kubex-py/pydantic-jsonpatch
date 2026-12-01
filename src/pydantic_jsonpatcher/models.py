@@ -22,8 +22,8 @@ class Operation(str, Enum):
     TEST = "test"
 
     def __str__(self) -> str:
-        # Without this, f"{op}" depends on the Python version: `add` before 3.12,
-        # `Operation.ADD` from 3.12 on.
+        # Without this, f"{op}" depends on the Python version: `add` on 3.10,
+        # `Operation.ADD` from 3.11 on.
         return self.value
 
 
