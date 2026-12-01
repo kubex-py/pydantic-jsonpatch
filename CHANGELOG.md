@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Python 3.15, and free-threaded 3.14 and 3.15, are supported and tested. CI also tests
+  pydantic 2.0, the declared minimum, and the latest pydantic 2.
+
 ### Changed
 
 - `str()` and f-strings of an `Operation` give its value (`add`) on every Python version.
