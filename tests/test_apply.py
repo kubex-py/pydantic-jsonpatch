@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import copy
+import dataclasses
 import functools
 import json
 import pickle
@@ -15,6 +16,7 @@ from pydantic import (
     Base64Bytes,
     Base64Str,
     BaseModel,
+    BeforeValidator,
     ConfigDict,
     Field,
     Json,
@@ -22,13 +24,16 @@ from pydantic import (
     RootModel,
     SecretStr,
     ValidationError,
+    create_model,
     field_serializer,
     field_validator,
     model_serializer,
     model_validator,
 )
+from pydantic.dataclasses import dataclass
 from pydantic_core import core_schema, to_jsonable_python
-from pydantic_jsonpointer import PointerNotFoundError
+from pydantic_jsonpointer import PointerNotFoundError, register
+from pydantic_jsonpointer.adapters import DictAdapter
 
 from pydantic_jsonpatcher import (
     JsonPatch,
@@ -579,6 +584,22 @@ def test_part_of_a_field_keeps_the_objects_in_it() -> None:
         JsonPatch().remove("/new/0").apply(Holder(new=[Array()]))
 
 
+def test_part_of_a_field_with_extra_values_that_change_is_rejected() -> None:
+    class Extra(BaseModel):
+        model_config = ConfigDict(extra="allow")
+
+        @model_validator(mode="after")
+        def _count(self) -> Extra:
+            assert self.__pydantic_extra__ is not None
+            self.__pydantic_extra__["n"] += 1
+            return self
+
+    model = create_model("Extras", items=(list[Extra], []))
+    doc = model.model_construct(items=[Extra(n=1)])
+    with pytest.raises(JsonPatchError, match="Extras.items"):
+        JsonPatch().add("/items/-", {"n": 1}).apply(doc)
+
+
 def test_part_of_a_field_that_would_lose_private_attributes_is_rejected() -> None:
     class Item(BaseModel):
         model_config = ConfigDict(revalidate_instances="always", extra="allow")
@@ -611,6 +632,68 @@ class Counters(BaseModel):
     others: list[Counter] = []
 
 
+@dataclass
+class Point3:
+    x: int = 0
+
+    @model_validator(mode="after")
+    def _increment(self) -> Point3:
+        self.x += 1
+        return self
+
+
+@pytest.mark.parametrize(
+    ("annotation", "item"),
+    (
+        (Point3, Point3(x=1)),
+        (Annotated[set[int], BeforeValidator(lambda v: v.add(len(v)) or v)], {0, 7}),
+        (int, True),
+        (float, 1),
+        (tuple[int, ...], [1]),
+        (dict[str, int], defaultdict(int, a=1)),
+    ),
+)
+def test_part_of_a_field_with_an_item_that_changes_is_rejected(
+    annotation: Any, item: Any
+) -> None:
+    model = create_model("Values", values=(list[annotation], []))
+    doc = model.model_construct(values=[item, item])
+    before = copy.deepcopy(item)
+    with pytest.raises(JsonPatchError, match="Values.values"):
+        JsonPatch().remove("/values/0").apply(doc)
+    assert item == before
+
+
+def test_part_of_a_field_with_items_that_compare_by_identity() -> None:
+    class Item(BaseModel):
+        _private: Any = PrivateAttr(default_factory=Opaque)
+
+        @functools.cached_property
+        def cached(self) -> Any:
+            return Opaque()
+
+    @dataclasses.dataclass
+    class Data:
+        opaque: Any
+
+    class Holder(BaseModel):
+        items: list[Item] = []
+        data: list[Data] = []
+        roots: list[Items] = []
+
+    doc = Holder(items=[Item()], roots=[Items([Container(name="a")])])
+    doc.data.append(Data(Opaque()))
+    assert doc.items[0].cached
+    result = (
+        JsonPatch()
+        .add("/items/-", {})
+        .add("/data/-", {"opaque": 1})
+        .add("/roots/-", [])
+        .apply(doc)
+    )
+    assert (len(result.items), len(result.data), len(result.roots)) == (2, 2, 2)
+
+
 def test_validators_that_change_models_do_not_change_the_document() -> None:
     doc = Counters(counters=[Counter()])
     count = doc.counters[0].count
@@ -618,6 +701,9 @@ def test_validators_that_change_models_do_not_change_the_document() -> None:
     result = patch.apply({"m": doc})
     assert result["m"].counters[0].count == result["x"][0].count == count
     assert doc.counters[0].count == count
+    # A model in the patch is validated as with an assignment.
+    result = JsonPatch().replace("/m/others", [Counter()]).apply({"m": doc})
+    assert result["m"].others[0].count == Counter().count + 1
 
 
 def test_validators_that_change_their_input_do_not_change_the_document() -> None:
@@ -725,6 +811,24 @@ def test_validate_assignment_model_is_validated_after_the_last_operation() -> No
     with pytest.raises(ValidationError):
         removed.apply(Needed(a=1))
     assert removed.add("/a", "2").apply(Needed(a=1)) == Needed(a=2)
+
+    seen: list[Any] = []
+
+    class Seen(BaseModel):
+        model_config = ConfigDict(validate_assignment=True)
+
+        a: Optional[int]
+
+        @field_validator("a")
+        @classmethod
+        def _check(cls, value: Any) -> Any:
+            seen.append(value)
+            return value
+
+    assert JsonPatch().remove("/a").apply(Seen(a=1)).a is None
+    assert seen == [1, None]
+    patch = JsonPatch().add("/a", 1).remove("/a")
+    assert patch.apply(Seen.model_construct(**{})) == Seen(a=None)
     with pytest.raises(JsonPatchError, match="not set"):
         JsonPatch().replace("/a", 1).apply(Needed.model_construct(**{}))
 
@@ -776,6 +880,118 @@ def test_wrap_validator_sees_the_old_value() -> None:
         .apply(doc)
     )
     assert result == Wrapped(a=datetime(2026, 2, 1), b=datetime(2026, 2, 2))
+
+
+def test_wrap_validator_does_not_see_a_field_that_was_not_set() -> None:
+    seen: list[dict[str, Any]] = []
+
+    class Wrapped(BaseModel):
+        value: int
+
+        @model_validator(mode="wrap")
+        @classmethod
+        def _wrap(cls, value: Any, handler: Any) -> Any:
+            if isinstance(value, Wrapped):
+                seen.append({**value.__dict__, "set": value.model_fields_set.copy()})
+            return handler(value)
+
+    result = JsonPatch().add("/value", "1").apply(Wrapped.model_construct(**{}))
+    assert (result.value, result.model_fields_set) == (1, {"value"})
+    assert seen == [{"set": set()}]
+
+
+class Revalidated(BaseModel):
+    model_config = ConfigDict(revalidate_instances="always")
+
+    value: Annotated[int, AfterValidator(lambda v: v * 2)] = 0
+    data: Base64Str = ""
+    plain: int = 0
+
+
+class Revalidating(BaseModel):
+    item: Revalidated = Revalidated()
+    other: Optional[Revalidated] = None
+    items: list[Revalidated] = [Revalidated()]
+
+
+@pytest.mark.parametrize("field", ("value", "data"))
+def test_changed_model_is_not_validated_again(field: str) -> None:
+    value: Any = 5 if field == "value" else "YWJjZA=="
+    expected: Any = 10 if field == "value" else "abcd"
+    doc = Revalidating()
+    change = JsonPatch().replace(f"/items/0/{field}", value)
+    assert getattr(change.apply(doc).items[0], field) == expected
+    # Validating the list validates the item, and not only what the patch set in it.
+    with pytest.raises(JsonPatchError, match="around a changed model") as exc_info:
+        change.add("/items/-", {}).test("/item/plain", 0).apply(doc)
+    assert exc_info.value.index == 1
+    with pytest.raises(JsonPatchError, match="around a changed model"):
+        JsonPatch().replace(f"/item/{field}", value).copy(
+            "/other", from_="/item"
+        ).apply(doc)
+    # The operation is the one that changed the model of the error, not of its copy.
+    patch = JsonPatch().replace(f"/0/items/0/{field}", value).add("/0/items/-", {})
+    patch.copy("/-", from_="/0").add("/1/items/-", {})
+    with pytest.raises(JsonPatchError) as exc_info:
+        patch.apply([doc])
+    assert exc_info.value.index == 1
+    result = JsonPatch().replace("/items/0/plain", "3").add("/items/-", {}).apply(doc)
+    assert [item.plain for item in result.items] == [3, 0]
+
+
+def test_copy_of_a_model_that_validation_changes_is_rejected() -> None:
+    class Copied(BaseModel):
+        a: Annotated[Node, AfterValidator(lambda m: m.model_copy(update={"count": 1}))]
+        b: Optional[Node] = None
+        c: Optional[Counter] = None
+        d: Optional[Counter] = None
+        e: Optional[Revalidated] = None
+        f: Optional[Revalidated] = None
+
+    doc = Copied(a=Node(), c=Counter(), e=Revalidated(value=1))
+    assert JsonPatch().copy("/b", from_="/a").apply(doc).b == Node(count=1)
+    for from_, path in (("/c", "/d"), ("/e", "/f")):
+        for patch in (
+            JsonPatch().copy(path, from_=from_),
+            JsonPatch().move(path, from_=from_),
+        ):
+            with pytest.raises(JsonPatchError, match="can't be copied or moved"):
+                patch.apply(doc)
+
+
+def test_copy_of_a_value_with_a_failing_validator_has_its_error() -> None:
+    class Failing(BaseModel):
+        a: list[int] = []
+        b: list[int] = []
+
+        @field_validator("a")
+        @classmethod
+        def _check(cls, value: Any) -> Any:
+            raise NameError("x")
+
+    for patch in (JsonPatch().copy("/b", from_="/a"), JsonPatch().add("/a/-", 1)):
+        with pytest.raises(JsonPatchError) as exc_info:
+            patch.apply(Failing())
+        assert exc_info.value.__cause__ is not None
+        assert isinstance(exc_info.value.__cause__.__cause__, NameError)
+
+
+def test_model_behind_another_adapter() -> None:
+    @dataclasses.dataclass
+    class Wrapper:
+        model: Any
+
+    class WrapperAdapter(DictAdapter):
+        def get(self, parent: Any, key: Any) -> Any:
+            return getattr(parent, key)
+
+    register(Wrapper, WrapperAdapter())
+    for patch in (
+        JsonPatch().replace("/w/model/name", "x"),
+        JsonPatch().test("/w/model/name", ""),
+    ):
+        with pytest.raises(JsonPatchError, match="Node is not in"):
+            patch.apply({"w": Wrapper(Node())})
 
 
 def test_model_with_an_unusual_core_schema() -> None:
@@ -930,6 +1146,23 @@ def test_copy_of_the_document_keeps_references_to_parents() -> None:
     assert result.children[0].name == "d" and child.name == "c"
     assert result.children[0].parent is result
     assert result.cached["child"] is result
+    result = JsonPatch().add("/children/-", {"name": "n"}).apply(doc)
+    assert [item.name for item in result.children] == ["c", "n"]
+
+    class Private(BaseModel):
+        items: list[Private] = []
+        values: list[Any] = []
+        _parent: Any = PrivateAttr(default=None)
+
+    parent = Private(items=[Private()])
+    parent.items[0]._parent = parent
+    parent.values.append(parent.values)
+    patch = JsonPatch().add("/items/-", {}).add("/values/-", 1)
+    changed = patch.apply(parent)
+    assert changed.items[0]._parent is changed and len(changed.values) == 2
+    for path in ("", "/values"):
+        with pytest.raises(JsonPatchError, match="(?i)circular"):
+            JsonPatch().add("/values/-", 1).test(path, 1).apply(parent)
     items: list[Any] = [1]
     items.append(items)
     copied = JsonPatch().add("/-", 2).apply(items)
@@ -1054,8 +1287,12 @@ def test_test_operation_on_parts_that_were_not_changed() -> None:
     ).apply(doc)
     JsonPatch().add("/times/2", 5).test("/times", [90.0, 60.0, 5]).apply(doc)
     JsonPatch().replace("/times/0", 5).test("/times", [5, 60.0]).apply(doc)
-    # The items after it move, and are not known by their position anymore.
     plain = [to_jsonable_python(time) for time in doc.times]
+    JsonPatch().remove("/times/1").test("/times/0", 90.0).test("/times", [90.0]).apply(
+        doc
+    )
+    JsonPatch().add("/times/1", 5).test("/times", [90.0, 5, plain[1]]).apply(doc)
+    # The items after it move, and are not known by their position anymore.
     JsonPatch().remove("/times/0").test("/times/0", plain[1]).apply(doc)
     JsonPatch().add("/times/0", 5).test("/times", [5, *plain]).apply(doc)
 
@@ -1096,13 +1333,130 @@ def test_test_operation_uses_the_serializer_of_the_model() -> None:
     patch.test("/p", {"price": 5, "quantity": 3, "label": "a", "total": 6}).apply(doc)
 
 
+class Shown(BaseModel):
+    label: str = "a"
+    count: int = 0
+
+
+class ShownMore(Shown):
+    more: int = 1
+
+
+class Shows(BaseModel):
+    child: Shown = Shown()
+    plain: Shown = Shown()
+    children: list[Shown] = [Shown()]
+
+    @field_serializer("child")
+    def _child(self, value: Shown) -> dict[str, Any]:
+        return {"label": value.label.upper(), "count": value.count}
+
+    @field_serializer("children")
+    def _children(self, value: list[Shown]) -> list[Any]:
+        return [{"label": item.label.upper(), "count": item.count} for item in value]
+
+
+def test_test_operation_keeps_what_the_model_around_a_change_dumps() -> None:
+    doc = Shows(plain=ShownMore())
+    shown = {"label": "A", "count": 2}
+    for path in ("/child", "/children/0"):
+        patch = JsonPatch().replace(f"{path}/count", 2).test(path, shown)
+        patch.test(
+            "/children", [shown] if path != "/child" else [{**shown, "count": 0}]
+        )
+        patch.test(
+            "",
+            {
+                "child": {**shown, "count": 2 if path == "/child" else 0},
+                "plain": {"label": "a", "count": 0},
+                "children": [{**shown, "count": 2 if path != "/child" else 0}],
+            },
+        ).apply(doc)
+    patch = JsonPatch().replace("/plain/count", 2)
+    patch.test("/plain", {"label": "a", "count": 2}).apply(doc)
+    patch = JsonPatch().replace("/child/label", "b")
+    patch.test("/child", {"label": "b", "count": 0}).apply(doc)
+
+    # Not what it dumps for what was in this place before.
+    patch = JsonPatch().replace("/children/1/count", 2).remove("/children/0")
+    patch.test("/children", [{"label": "y", "count": 2}])
+    patch.apply(Shows(children=[Shown(label="x"), Shown(label="y")]))
+
+    class Tagged_(BaseModel):
+        tags: list[str] = ["a", "b"]
+        more: dict[str, str] = {"a": "b"}
+
+    class Tags(BaseModel):
+        child: Tagged_ = Tagged_()
+
+        @field_serializer("child")
+        def _child(self, value: Tagged_) -> Any:
+            more = {key: item.upper() for key, item in value.more.items()}
+            return {"tags": [tag.upper() for tag in value.tags], "more": more}
+
+    patch = JsonPatch().add("/child/tags/-", "c").add("/child/more/c", "d")
+    patch.test("/child/tags/0", "a")  # as its own model dumps it
+    expected = {"tags": ["A", "B", "c"], "more": {"a": "B", "c": "d"}}
+    patch.test("/child", expected).test("", {"child": expected}).apply(Tags())
+
+
+def test_test_operation_on_a_root_model() -> None:
+    class Times(RootModel[list[timedelta]]):
+        model_config = ConfigDict(ser_json_timedelta="float")
+
+    times = Times([timedelta(seconds=90), timedelta(seconds=60)])
+    JsonPatch().test("/0", 90.0).test("", [90.0, 60.0]).apply(times)
+    JsonPatch().remove("/1").test("/0", 90.0).test("", [90.0]).apply(times)
+
+
+def test_test_operation_on_a_circular_document() -> None:
+    doc: dict[str, Any] = {"n": Node()}
+    doc["d"] = doc
+    patch = JsonPatch().replace("/n/name", "a")
+    assert patch.apply(doc)["d"]["n"].name == "a"
+    with pytest.raises(JsonPatchError, match="circular"):
+        patch.test("", {}).apply(doc)
+
+
+def test_test_operation_does_not_change_models() -> None:
+    class Sorting(BaseModel):
+        tags: list[str] = []
+        name: str = ""
+
+        @model_serializer(mode="wrap")
+        def _sort(self, handler: Any) -> Any:
+            self.tags.sort()
+            return handler(self)
+
+    doc = Sorting(tags=["b", "a"])
+    JsonPatch().test("/name", "").test("", {"tags": ["a", "b"], "name": ""}).apply(doc)
+    JsonPatch().test("/0/name", "").test("/0", {"tags": ["a", "b"], "name": ""}).apply(
+        [doc]
+    )
+    value = Sorting(tags=["b", "a"])
+    with pytest.raises(JsonPatchTestFailedError):
+        JsonPatch().test("", value).apply(Sorting())
+    patch = JsonPatch().test("", {"tags": ["a", "b"], "name": ""})
+    assert patch.apply(doc).tags == doc.tags == value.tags == ["b", "a"]
+
+
 def test_test_operation_with_a_field_that_has_no_json_form() -> None:
     doc = Dumped()
     doc.__dict__["raw"] = object()
     JsonPatch().test("/size", "5Gi").apply(doc)
-    with pytest.raises(JsonPatchError) as exc_info:
-        JsonPatch().test("/raw", "x").apply(doc)
-    assert not isinstance(exc_info.value, JsonPatchTestFailedError)
+    for value in ("x", None):
+        with pytest.raises(JsonPatchError) as exc_info:
+            JsonPatch().test("/raw", value).apply(doc)
+        assert not isinstance(exc_info.value, JsonPatchTestFailedError)
+
+    class Root(RootModel[Any]):
+        pass
+
+    class Holder(BaseModel):
+        root: Root = Field(default=Root(object()), exclude=True)
+
+    with pytest.raises(JsonPatchError):
+        JsonPatch().test("/root", None).apply(Holder())
 
 
 def test_test_operation_with_keys_that_are_not_strings() -> None:
@@ -1117,6 +1471,14 @@ def test_test_operation_with_keys_that_are_not_strings() -> None:
     patch = JsonPatch().replace("/x/name", "b")
     patch.test("", {**expected, "x": {"name": "b", "image": "busybox"}})
     patch.apply({1: Container(name="a"), "x": Container(name="a")})
+    # The value of the patch is the one that stays.
+    numbers: Any = create_model("Numbers", numbers=(dict[int, str], {}))
+    patch = JsonPatch().add("/numbers/1", "b").test("/numbers", {"1": "b"})
+    result: Any = patch.apply(numbers(numbers={1: "a"}))
+    assert result.numbers == {1: "b"}
+    document = {1: 0, "1": 2, "x": Container(name="a")}
+    patch = JsonPatch().replace("/x/name", "b")
+    patch.test("", {"1": 2, "x": {"name": "b", "image": "busybox"}}).apply(document)
 
 
 def test_only_the_innermost_model_is_validated() -> None:

@@ -153,9 +153,9 @@ With models:
 - only the innermost model that has the changed field is validated, as with an assignment. The validators of the models around it don't run.
 - values are validated in Python mode, as with an assignment, so a strict model doesn't accept a string for a `datetime`. JSON objects use the validation aliases, also where the path uses a serialization alias.
 - until the final validation a value set by an operation stays plain JSON, so later operations see it as it was set. A member that a JSON object leaves to its default isn't there yet for `replace` (`add` works).
-- a part of a field, like an item of a list, can only be changed if the value of the field validates to itself. This isn't the case for types like `Base64Bytes` and `Json`, or when a value isn't valid: replace the whole field instead.
-- `copy` and `move` carry the Python value, not its JSON form. A value that doesn't validate to itself can't be copied or moved to a field.
+- a part of a field, like an item of a list, can only be changed if the value of the field validates to itself. This isn't the case for types like `Base64Bytes` and `Json`, or when a value isn't valid: replace the whole field instead. It also can't be changed together with a model in it that doesn't validate to itself after its change, like one with `revalidate_instances="always"` and a `Base64Bytes` field.
+- `copy` and `move` carry the Python value, not its JSON form. A value that doesn't validate to itself can't be copied or moved to a field, also if it is a model.
 - `remove` sets the field to `None`, and fails when the field doesn't accept `None`
-- `test` compares the JSON form of the value, as the model dumps it, but what the patch changed as it was set. The items after one that was inserted or removed count as changed.
+- `test` compares the JSON form of the value, as the model dumps it, but what the patch changed as it was set. Items from the first one that moved, when one was inserted or removed, count as changed.
 - frozen fields and locations inside frozen models can't be changed, but a frozen model can be replaced as a whole
 - fields that aren't declared on the model can't be added, even with `extra="allow"`

@@ -193,9 +193,9 @@ class JsonPatch(RootModel[list[JsonPatchOperation]]):
 
         Raises:
             JsonPatchError: An operation can't be applied, for example because its
-                path doesn't exist, or because it changes a part of a field whose
-                value doesn't validate to itself. `JsonPatchTestFailedError` when a
-                `test` finds a different value.
+                path doesn't exist, or because it changes a part of a field, or copies
+                a value, that doesn't validate to itself. `JsonPatchTestFailedError`
+                when a `test` finds a different value.
             pydantic.ValidationError: The patched values aren't valid for the model.
         """
         from ._apply import apply_operations  # imports this module
