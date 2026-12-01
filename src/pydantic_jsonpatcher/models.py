@@ -181,12 +181,15 @@ class JsonPatch(RootModel[list[JsonPatchOperation]]):
         Args:
             document: A dict, list or Pydantic model, or any nesting of them. Model
                 fields are addressed by their serialization alias, or by name when
-                they have none.
+                they have none. JSON objects given as values are validated as usual,
+                so their members use the validation aliases.
 
         Returns:
             The patched copy. For a model this is an instance of the same class, and
-            the fields the patch changed are validated after the last operation. For
-            other documents an operation on the path `""` can change the type.
+            the fields the patch changed are validated after the last operation. As
+            with an assignment, only the model that has the field is validated, not
+            the models around it. For other documents an operation on the path `""`
+            can change the type.
 
         Raises:
             JsonPatchError: An operation can't be applied, for example because its

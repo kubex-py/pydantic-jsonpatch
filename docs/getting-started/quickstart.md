@@ -128,7 +128,7 @@ except JsonPatchError as error:
     error.index, error.operation  # any other operation that can't be applied
 ```
 
-A model gives an instance of the same class. Its fields are addressed by their serialization alias, like in the JSON it dumps:
+A model gives an instance of the same class. Its fields are addressed by their serialization alias, like in `model_dump(by_alias=True)`:
 
 ```python
 from pydantic import BaseModel, Field
@@ -149,8 +149,13 @@ pod.containers  # [Container(name='app')]
 
 With models:
 
-- the fields the patch changed are validated after the last operation, and raise `pydantic.ValidationError` when they aren't valid. Models with `validate_assignment=True` also validate at every operation.
+- the fields the patch changed are validated after the last operation, and raise `pydantic.ValidationError` when they aren't valid. Models with `validate_assignment=True` also validate at every operation that sets one of their fields directly.
+- only the innermost model that has the changed field is validated, as with an assignment. The validators of the models around it don't run.
+- JSON objects given as values are validated as usual, so their members use the validation aliases, also where the path uses a serialization alias
+- until the final validation a value set by an operation stays plain JSON (except on models with `validate_assignment=True`), so later operations see it unconverted: `test` compares what was set, and a member that a JSON object leaves to its default isn't there yet for `replace` (`add` works)
+- `copy` and `move` carry the Python value, not its JSON form. For types like `Base64Bytes`, that change their own value when they validate it again, they carry the value as given to the model.
+- a part of a field, like an item of a list, can't be changed when validating the rest of the value again would change it. Replace the whole field instead.
 - `remove` sets the field to `None`, and fails when the field doesn't accept `None`
-- `test` compares the JSON form of the value
-- frozen models and fields can't be patched
+- `test` compares the JSON form of the value, as the model dumps it
+- frozen fields and locations inside frozen models can't be changed, but a frozen model can be replaced as a whole
 - fields that aren't declared on the model can't be added, even with `extra="allow"`
