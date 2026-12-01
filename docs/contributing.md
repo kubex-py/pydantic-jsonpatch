@@ -14,7 +14,7 @@ Without mise, use `uv sync`, `uv run ruff check .`, `uv run mypy src tests` and 
 mise doesn't provide the free-threaded interpreters. To run the tests on 3.14t or 3.15t like CI, let uv use its own, in a separate environment:
 
 ```bash
-UV_PROJECT_ENVIRONMENT=/tmp/venv-3.14t uv run --managed-python --frozen --python 3.14t pytest
+UV_PROJECT_ENVIRONMENT=.venv-3.14t uv run --managed-python --frozen --python 3.14t pytest
 ```
 
 ## Docs
