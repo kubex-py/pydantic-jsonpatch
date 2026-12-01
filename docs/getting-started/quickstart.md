@@ -149,13 +149,13 @@ pod.containers  # [Container(name='app')]
 
 With models:
 
-- the fields the patch changed are validated after the last operation, and raise `pydantic.ValidationError` when they aren't valid. Models with `validate_assignment=True` also validate at every operation that sets one of their fields directly.
+- the fields the patch changed are validated after the last operation, also on models with `validate_assignment=True`, and raise `pydantic.ValidationError` when they aren't valid
 - only the innermost model that has the changed field is validated, as with an assignment. The validators of the models around it don't run.
-- JSON objects given as values are validated as usual, so their members use the validation aliases, also where the path uses a serialization alias
-- until the final validation a value set by an operation stays plain JSON (except on models with `validate_assignment=True`), so later operations see it unconverted: `test` compares what was set, and a member that a JSON object leaves to its default isn't there yet for `replace` (`add` works)
-- `copy` and `move` carry the Python value, not its JSON form. For types like `Base64Bytes`, that change their own value when they validate it again, they carry the value as given to the model.
-- a part of a field, like an item of a list, can't be changed when validating the rest of the value again would change it. Replace the whole field instead.
+- values are validated in Python mode, as with an assignment, so a strict model doesn't accept a string for a `datetime`. JSON objects use the validation aliases, also where the path uses a serialization alias.
+- until the final validation a value set by an operation stays plain JSON, so later operations see it as it was set. A member that a JSON object leaves to its default isn't there yet for `replace` (`add` works).
+- a part of a field, like an item of a list, can only be changed if the value of the field validates to itself. This isn't the case for types like `Base64Bytes` and `Json`, or when a value isn't valid: replace the whole field instead.
+- `copy` and `move` carry the Python value, not its JSON form. A value that doesn't validate to itself can't be copied or moved to a field.
 - `remove` sets the field to `None`, and fails when the field doesn't accept `None`
-- `test` compares the JSON form of the value, as the model dumps it
+- `test` compares the JSON form of the value, as the model dumps it, but what the patch changed as it was set. The items after one that was inserted or removed count as changed.
 - frozen fields and locations inside frozen models can't be changed, but a frozen model can be replaced as a whole
 - fields that aren't declared on the model can't be added, even with `extra="allow"`
