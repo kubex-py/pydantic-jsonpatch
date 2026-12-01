@@ -21,6 +21,11 @@ class Operation(str, Enum):
     COPY = "copy"
     TEST = "test"
 
+    def __str__(self) -> str:
+        # Without this, f"{op}" depends on the Python version: `add` before 3.12,
+        # `Operation.ADD` from 3.12 on.
+        return self.value
+
 
 class JsonPatchAdd(BaseModel):
     """`add`: add `value` at `path`, or insert it into an array."""
