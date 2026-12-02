@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import contextlib
 import copy
 import dataclasses
 from collections.abc import Callable, Iterator, Sequence
-from typing import Any, NamedTuple
+from typing import Any, NamedTuple, assert_never
 
 from pydantic import BaseModel, RootModel
 from pydantic_core import SchemaValidator, core_schema, to_jsonable_python
@@ -45,9 +46,6 @@ def apply_operations(operations: Sequence[JsonPatchOperation], document: Any) ->
     except _UnstableError as exc:
         index = exc.index
         raise JsonPatchError(str(exc), index, operations[index]) from exc
-    if isinstance(document, BaseModel) and not isinstance(result, type(document)):
-        # An operation on "" replaced the whole model.
-        result = type(document).model_validate(result)
     return result
 
 
@@ -69,8 +67,11 @@ class _Change(NamedTuple):
             return False
         if self.start is None:
             return True
-        rest = rest[len(self.path) :]
-        return bool(rest) and int(rest[0]) >= self.start
+        if len(rest) == len(self.path):
+            return False
+        token = rest[len(self.path)]
+        # If it isn't an index, there is something else in the place of the list now.
+        return not token.isdecimal() or int(token) >= self.start
 
     def is_in(self, rest: tuple[str, ...]) -> bool:
         """Whether a part of what is at the location changed, or all of it."""
@@ -89,6 +90,8 @@ class _Record(NamedTuple):
     """The fields the patch changed. They can hold plain JSON until `finish`."""
     last: dict[str, int]
     """The index of the last operation that changed each of them."""
+    is_given: bool
+    """Whether the model is in a value of the patch."""
 
 
 class _Owner(NamedTuple):
@@ -113,7 +116,7 @@ class _Patcher:
     """
 
     def __init__(self, document: Any) -> None:
-        self._is_model = isinstance(document, BaseModel)
+        self._model_type = type(document) if isinstance(document, BaseModel) else None
         self._records: dict[int, _Record] = {}
         self._fields: dict[type[BaseModel], _FieldValidator] = {}
         self._dumps: dict[int, Any] = {}
@@ -123,19 +126,22 @@ class _Patcher:
 
     def apply(self, op: JsonPatchOperation, index: int) -> None:
         self._index = index
-        if isinstance(op, JsonPatchAdd):
-            self._add(op.path, _copy_tree(op.value, self._add_record))
-        elif isinstance(op, JsonPatchRemove):
-            self._remove(op.path)
-        elif isinstance(op, JsonPatchReplace):
-            self._replace(op.path, _copy_tree(op.value, self._add_record))
-        elif isinstance(op, JsonPatchMove):
-            self._move(op.from_, op.path)
-        elif isinstance(op, JsonPatchCopy):
-            value = _copy_tree(self._get(op.from_), self._copy_record)
-            self._add(op.path, value, self._unstable_source(op.from_))
-        else:
-            self._test(op)
+        match op:
+            case JsonPatchAdd(path=path, value=value):
+                self._add(path, _copy_tree(value, self._add_given_record))
+            case JsonPatchRemove(path=path):
+                self._remove(path)
+            case JsonPatchReplace(path=path, value=value):
+                self._replace(path, _copy_tree(value, self._add_given_record))
+            case JsonPatchMove(from_=from_, path=path):
+                self._move(from_, path)
+            case JsonPatchCopy(from_=from_, path=path):
+                value = _copy_tree(self._get(from_), self._copy_record)
+                self._add(path, value, self._unstable_source(from_))
+            case JsonPatchTest():
+                self._test(op)
+            case _:
+                assert_never(op)
 
     def finish(self) -> Any:
         """Validate the changed model fields and return the document.
@@ -149,7 +155,13 @@ class _Patcher:
             if self._record(model).changed:
                 self._validate(model, validated)
                 validated.add(id(model))
-        return self._document
+        if self._model_type is None or isinstance(self._document, self._model_type):
+            return self._document
+        # An operation on "" replaced the whole model.
+        for model in _models_in(self._document):
+            if id(model) in validated:
+                _check_stable_model(model, max(self._record(model).last.values()))
+        return self._model_type.model_validate(self._document)
 
     def _record(self, model: BaseModel) -> _Record:
         record = self._records.get(id(model))
@@ -160,12 +172,17 @@ class _Patcher:
         return record
 
     def _add_record(self, origin: BaseModel, model: BaseModel) -> None:
-        self._records[id(model)] = _Record(model, origin, {}, {})
+        self._records[id(model)] = _Record(model, origin, {}, {}, False)
+
+    def _add_given_record(self, origin: BaseModel, model: BaseModel) -> None:
+        self._records[id(model)] = _Record(model, origin, {}, {}, True)
 
     def _copy_record(self, source: BaseModel, model: BaseModel) -> None:
-        _, origin, changed, last = self._record(source)
-        changed = {field: list(changes) for field, changes in changed.items()}
-        self._records[id(model)] = _Record(model, origin, changed, dict(last))
+        record = self._record(source)
+        changed = {field: list(changes) for field, changes in record.changed.items()}
+        self._records[id(model)] = record._replace(
+            model=model, changed=changed, last=dict(record.last)
+        )
 
     def _get(self, pointer: JsonPointer) -> Any:
         return resolve(self._document, pointer).get()
@@ -186,7 +203,7 @@ class _Patcher:
         self, pointer: JsonPointer, value: Any, unstable: _UnstableError | None = None
     ) -> None:
         if not pointer.tokens:
-            if unstable and self._is_model:
+            if unstable and self._model_type:
                 raise unstable
             self._document = value
             return
@@ -256,16 +273,22 @@ class _Patcher:
             return None
         model, field, _ = owner
         record = self._record(model)
-        if field in record.changed:
-            return None
         try:
-            self._field_validator(type(model)).check_stable(record.origin, field)
+            if field not in record.changed:
+                self._field_validator(type(model)).check_stable(record.origin, field)
         except _UnsupportedSchemaError:
-            return None
+            pass
         except _UnstableError as exc:
-            error = _UnstableError(exc.name, _NO_COPY)
-            error.__cause__ = exc.__cause__
-            return error
+            return exc.with_consequence(_NO_COPY)
+        try:
+            for inner in _models_in(self._get(pointer)):
+                # The type of the field can be Any. A changed model is validated and
+                # checked in `finish`, and one of the patch is validated as it is given.
+                inner_record = self._record(inner)
+                if not inner_record.changed and not inner_record.is_given:
+                    _check_stable_model(inner_record.origin)
+        except _UnstableError as exc:
+            return exc.with_consequence(_NO_COPY)
         return None
 
     def _test(self, op: JsonPatchTest) -> None:
@@ -283,13 +306,16 @@ class _Patcher:
         `dumped` is what a model around it dumps for the value, if that is known.
         """
         changes = self._changes(owner)
+        known = owner
         if any(change.contains(owner.rest) for change in changes if owner):
-            dumped = ...
-        elif owner is not None and dumped is ...:
-            dumped = self._dump_at(owner)
+            known, dumped = None, ...
         is_changed = any(change.is_in(owner.rest) for change in changes if owner)
         if not is_changed and not self._has_changes(value):
+            if dumped is ... and known is not None:
+                dumped = self._dump_at(known)
             return _to_jsonable(value) if dumped is ... else dumped
+        if dumped is ... and known is not None and isinstance(value, BaseModel):
+            dumped = self._try_dump_at(known)
         if id(value) in self._visiting:
             msg = "circular reference"
             raise ValueError(msg)
@@ -354,6 +380,16 @@ class _Patcher:
             return resolve(dumped, JsonPointer.from_tokens(*owner.rest)).get()
         except (KeyError, PointerError):
             return ...  # excluded, or dumped in another shape
+        except ValueError:
+            if owner.rest:
+                return ...  # maybe because of another part
+            raise
+
+    def _try_dump_at(self, owner: _Owner) -> Any:
+        try:
+            return self._dump_at(owner)
+        except ValueError:
+            return ...
 
     def _dump(self, origin: BaseModel, field: str | None = None) -> Any:
         """Return the JSON form of a model, or of one of its fields.
@@ -393,7 +429,7 @@ class _Patcher:
         value of the last field as it is given; they and the others see no other field
         that holds plain JSON. `validated` are the models in it that were changed.
         """
-        _, origin, changed, last_changes = self._record(model)
+        _, origin, changed, last_changes, _ = self._record(model)
         cls = type(model)
         fields = [name for name in cls.model_fields if name in changed]
         values = {name: model.__dict__[name] for name in fields}
@@ -435,6 +471,11 @@ class _UnstableError(ValueError):
         super().__init__(f"{consequence}, as {name} does not validate to itself")
         self.name = name
         self.index = index
+
+    def with_consequence(self, consequence: str) -> _UnstableError:
+        error = _UnstableError(self.name, consequence)
+        error.__cause__ = self.__cause__
+        return error
 
 
 class _UnsupportedSchemaError(ValueError):
@@ -556,12 +597,11 @@ def _check_stable(
         raise error
 
 
-def _check_stable_model(model: BaseModel, index: int) -> None:
+def _check_stable_model(model: BaseModel, index: int = 0) -> None:
     def validate(copied: Any, _: dict[int, Any]) -> Any:
         return type(model).__pydantic_validator__.validate_python(copied)
 
-    name = f"a {type(model).__name__}"
-    _check_stable(name, model, validate, consequence=_NO_CHANGE, index=index)
+    _check_stable(f"a {type(model).__name__}", model, validate, _NO_CHANGE, index)
 
 
 def _change_slot(ptr: Ptr, change: str, value: Any) -> None:
@@ -598,33 +638,51 @@ def _token(model: BaseModel, field: str) -> str:
 
 
 def _dump(model: BaseModel, include: set[str] | None = None) -> Any:
-    # Of a copy, as a serializer can change it. Not model_dump(), as a class can
-    # override that.
-    return type(model).__pydantic_serializer__.to_python(
-        copy.deepcopy(model),
-        mode="json",
-        by_alias=True,
-        include=include,
-        warnings=False,
-    )
+    # Not model_dump(), which a class can override.
+    to_python = type(model).__pydantic_serializer__.to_python
+    with _serializer_errors():
+        # Of a copy, as a serializer can change it.
+        return to_python(
+            copy.deepcopy(model),
+            mode="json",
+            by_alias=True,
+            include=include,
+            warnings=False,
+        )
 
 
 def _to_jsonable(value: Any) -> Any:
-    if any(_models_in(value)):
-        value = copy.deepcopy(value)  # a serializer can change it
-    return to_jsonable_python(value, by_alias=True)
+    with _serializer_errors():
+        return to_jsonable_python(copy.deepcopy(value), by_alias=True)
+
+
+@contextlib.contextmanager
+def _serializer_errors() -> Iterator[None]:
+    """Make a `ValueError` of any error, as pydantic does for most of them."""
+    try:
+        yield
+    except ValueError:
+        raise
+    except Exception as exc:
+        msg = f"{type(exc).__name__}: {exc}"
+        raise ValueError(msg) from exc
 
 
 def _models_in(value: Any, seen: set[int] | None = None) -> Iterator[BaseModel]:
     """Yield the models in `value`, and itself. Inner ones come first."""
     seen = set() if seen is None else seen
-    if not isinstance(value, (BaseModel, dict, list, tuple)) or id(value) in seen:
+    if id(value) in seen:
         return
+    match value:
+        case BaseModel():
+            children = [value.__dict__.get(name) for name in type(value).model_fields]
+        case dict():
+            children = list(value.values())
+        case list() | tuple():
+            children = list(value)
+        case _:
+            return
     seen.add(id(value))
-    if isinstance(value, BaseModel):
-        children = [value.__dict__.get(name) for name in type(value).model_fields]
-    else:
-        children = list(value.values() if isinstance(value, dict) else value)
     for child in children:
         yield from _models_in(child, seen)
     if isinstance(value, BaseModel):
@@ -744,10 +802,12 @@ def _json_equal(a: Any, b: Any) -> bool:
 
     Unlike Python's `==`, `true` is not equal to `1`.
     """
-    if isinstance(a, bool) or isinstance(b, bool):
-        return a is b
-    if isinstance(a, dict) and isinstance(b, dict):
-        return a.keys() == b.keys() and all(_json_equal(a[k], b[k]) for k in a)
-    if isinstance(a, list) and isinstance(b, list):
-        return len(a) == len(b) and all(map(_json_equal, a, b))
-    return bool(a == b)
+    match a, b:
+        case (bool(), _) | (_, bool()):
+            return a is b
+        case dict(), dict():
+            return a.keys() == b.keys() and all(_json_equal(a[k], b[k]) for k in a)
+        case list(), list():
+            return len(a) == len(b) and all(map(_json_equal, a, b))
+        case _:
+            return bool(a == b)
