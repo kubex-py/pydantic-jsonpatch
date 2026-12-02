@@ -16,6 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `str()` and f-strings of an `Operation` give its value (`add`) on every Python version.
 
+### Removed
+
+- Python 3.10 support. The oldest supported version is now 3.11.
+
 ## [0.1.0b1] - 2026-11-29
 
 First release.
