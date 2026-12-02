@@ -27,7 +27,7 @@ Bump `VERSION` in `src/pydantic_jsonpatcher/__version__.py`, never in `pyproject
 
 ## Repository layout
 
-- `src/pydantic_jsonpatcher/`: `models.py`, `constants.py`, `__init__.py`, `__version__.py`
+- `src/pydantic_jsonpatcher/`: `models.py`, `_apply.py`, `errors.py`, `constants.py`, `__init__.py`, `__version__.py`
 - `tests/`: `test_models.py`
 - `docs/`: MkDocs source, deployed to https://pydantic-jsonpatcher.codemageddon.me/
 

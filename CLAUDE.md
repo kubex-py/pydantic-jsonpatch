@@ -4,11 +4,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-`pydantic-jsonpatcher` is a set of Pydantic 2.x models for JSON Patch (RFC 6902) documents. Paths are `JsonPointer` values from `pydantic-jsonpointer` (the sibling repo kubex-py/pydantic-jsonpointer). The package builds, validates, parses and serializes patches; it does not apply them to documents yet (PATCH-5, #6).
+`pydantic-jsonpatcher` is a set of Pydantic 2.x models for JSON Patch (RFC 6902) documents. Paths are `JsonPointer` values from `pydantic-jsonpointer` (the sibling repo kubex-py/pydantic-jsonpointer). The package builds, validates, parses, serializes and applies patches.
 
 ## Toolchain
 
-Dev tooling is pinned through `mise.toml` (Python 3.10–3.14, `uv` latest, `pre-commit` 4). `UV_NO_MANAGED_PYTHON=true` makes `uv` use the mise-provided interpreters. Always run tools through `uv run`, so the locked environment from `uv.lock` is used.
+Dev tooling is pinned through `mise.toml` (Python 3.11–3.14, `uv` latest, `pre-commit` 4). `UV_NO_MANAGED_PYTHON=true` makes `uv` use the mise-provided interpreters. Always run tools through `uv run`, so the locked environment from `uv.lock` is used.
 
 - Sync deps: `uv sync`
 - Type check (strict mypy with the `pydantic.mypy` plugin): `uv run mypy src tests`
@@ -25,6 +25,9 @@ The version lives in `src/pydantic_jsonpatcher/__version__.py` (`VERSION`), read
 - `JsonPatchOperation` is the `Annotated[Union[...], Field(discriminator="op")]` union of the six. `JsonPatch` is a `RootModel[list[JsonPatchOperation]]` with builder methods (`add`, `remove`, `replace`, `move`, `copy`, `test`) that append and return `self`, and `serialize()`, which is `model_dump_json(by_alias=True)`.
 - `from` is a Python keyword: `JsonPatchMove` and `JsonPatchCopy` declare `from_: JsonPointer = Field(alias="from")` and accept both names through `ConfigDict(populate_by_name=True)`. Don't switch to `validate_by_name`/`validate_by_alias`: they need pydantic>=2.11, and the floor is 2.0. Serializing without `by_alias=True` writes `from_`, which is not valid JSON Patch.
 - `JsonPatchMove` rejects a `from` that is a proper prefix of `path` (RFC 6902 §4.4), comparing `JsonPointer.tokens`.
+- `_apply.py` implements `JsonPatch.apply()`: it works on a deep copy (so a failed patch needs no rollback), goes through pydantic-jsonpointer's `resolve`, and validates the model fields that changed after the last operation (`validate_assignment` on the final document, innermost first). `models.py` imports it lazily, since it imports the operation models.
+- `errors.py`: `JsonPatchError` for an operation that can't be applied (wrapping the pointer error), and its subclass `JsonPatchTestFailedError`. pydantic's `ValidationError` is raised as is.
+- `tests/json_patch_tests/` is the vendored json-patch-tests suite (Apache-2.0); don't edit it.
 - `JsonPatch.copy` overrides pydantic's deprecated `BaseModel.copy` on purpose (hence the `type: ignore[override]`).
 - `constants.py`: `HTTP_CONTENT_TYPE_HEADER = "application/json-patch+json"`, also `JsonPatch.content_type_header` (a `ClassVar`, not a field). Per kubex-py/.github#7 (D5) the library stays generic: `serialize()` takes no arguments, and kubex adapts its request builder to it.
 

@@ -102,3 +102,55 @@ Parsing raises `pydantic.ValidationError` when:
 JsonPatch.model_validate_json('[{"op": "move", "path": "/a/b", "from": "/a"}]')
 # ValidationError: 'from' (/a) must not be a proper prefix of 'path' (/a/b)
 ```
+
+## Apply
+
+`apply()` returns a patched copy of a dict, a list or a Pydantic model:
+
+```python
+from pydantic_jsonpatcher import JsonPatch
+
+document = {"spec": {"replicas": 1}}
+JsonPatch().replace("/spec/replicas", 3).apply(document)
+# {'spec': {'replicas': 3}}
+```
+
+It is all-or-nothing. The document passed in is never changed, and when an operation fails, including a `test`, the error is raised and there is no result:
+
+```python
+from pydantic_jsonpatcher import JsonPatchError, JsonPatchTestFailedError
+
+try:
+    JsonPatch().test("/spec/replicas", 2).remove("/spec").apply(document)
+except JsonPatchTestFailedError:
+    ...  # a `test` found a different value
+except JsonPatchError as error:
+    error.index, error.operation  # any other operation that can't be applied
+```
+
+A model gives an instance of the same class. Its fields are addressed by their serialization alias, like in the JSON it dumps:
+
+```python
+from pydantic import BaseModel, Field
+
+
+class Container(BaseModel):
+    name: str
+
+
+class Pod(BaseModel):
+    node_name: str | None = Field(default=None, alias="nodeName")
+    containers: list[Container] = []
+
+
+pod = JsonPatch().add("/containers/-", {"name": "app"}).apply(Pod())
+pod.containers  # [Container(name='app')]
+```
+
+With models:
+
+- the fields the patch changed are validated after the last operation, and raise `pydantic.ValidationError` when they aren't valid. Models with `validate_assignment=True` also validate at every operation.
+- `remove` sets the field to `None`, and fails when the field doesn't accept `None`
+- `test` compares the JSON form of the value
+- frozen models and fields can't be patched
+- fields that aren't declared on the model can't be added, even with `extra="allow"`
