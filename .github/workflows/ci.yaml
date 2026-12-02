@@ -16,7 +16,36 @@ jobs:
   ci:
     uses: kubex-py/.github/.github/workflows/python-ci.yml@main
     with:
-      # The versions in the classifiers. Free-threaded builds come with PATCH-6 (#7).
-      python-versions: '["3.10", "3.11", "3.12", "3.13", "3.14"]'
+      # The versions in the classifiers. A "t" suffix is a free-threaded build.
+      python-versions: '["3.11", "3.12", "3.13", "3.14", "3.14t", "3.15", "3.15t"]'
       mypy-args: src tests
       docs: true
+
+  # The lock file pins one pydantic; these are the two ends of the declared range.
+  pydantic:
+    name: test (pydantic ${{ matrix.pydantic }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # pydantic 2.0 has no wheels for Python 3.12 or later.
+          - pydantic: "==2.0"
+            python-version: "3.11"
+          - pydantic: "<3"
+            python-version: "3.14"
+    env:
+      UV_PYTHON: ${{ matrix.python-version }}
+      PYDANTIC: pydantic${{ matrix.pydantic }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.4.0
+      - name: Install dependencies
+        run: uv sync --locked
+      - name: Install pydantic${{ matrix.pydantic }}
+        # UV_PYTHON would make `uv pip` use that interpreter instead of the project's venv.
+        run: uv pip install --python .venv --upgrade "$PYDANTIC"
+      - name: pytest
+        run: uv run --no-sync pytest

@@ -8,7 +8,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Toolchain
 
-Dev tooling is pinned through `mise.toml` (Python 3.10–3.14, `uv` latest, `pre-commit` 4). `UV_NO_MANAGED_PYTHON=true` makes `uv` use the mise-provided interpreters. Always run tools through `uv run`, so the locked environment from `uv.lock` is used.
+Dev tooling is pinned through `mise.toml` (Python 3.11–3.15, `uv` latest, `pre-commit` 4). `UV_NO_MANAGED_PYTHON=true` makes `uv` use the mise-provided interpreters. Always run tools through `uv run`, so the locked environment from `uv.lock` is used.
 
 - Sync deps: `uv sync`
 - Type check (strict mypy with the `pydantic.mypy` plugin): `uv run mypy src tests`

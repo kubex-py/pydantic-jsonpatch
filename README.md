@@ -15,7 +15,7 @@ serializes patch documents; applying a patch to a document is not implemented ye
 pip install pydantic-jsonpatcher
 ```
 
-Python 3.10–3.14, Pydantic 2. The current release is a beta.
+Python 3.11–3.15 (including free-threaded 3.14 and 3.15), Pydantic 2. The current release is a beta.
 
 ## Example
 

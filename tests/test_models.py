@@ -186,11 +186,11 @@ def test_content_type_header() -> None:
 )
 def test_json_patch_rejects_invalid_dicts(body: list[dict[str, Any]]) -> None:
     with pytest.raises(ValidationError):
-        JsonPatch(body)  # type: ignore[arg-type] # ty: ignore[invalid-argument-type]
+        JsonPatch(body)  # type: ignore[arg-type, unused-ignore] # ty: ignore[invalid-argument-type]
 
 
 def test_json_patch_accepts_valid_dicts() -> None:
-    patch = JsonPatch([{"op": "add", "path": "/x", "value": 1}])  # type: ignore[list-item]  # ty: ignore[invalid-argument-type]
+    patch = JsonPatch([{"op": "add", "path": "/x", "value": 1}])  # type: ignore[list-item, unused-ignore]  # ty: ignore[invalid-argument-type]
     result = json.loads(patch.serialize())
     assert result == [{"op": "add", "path": "/x", "value": 1}]
 
@@ -299,7 +299,7 @@ def test_builder_move_rejects_invalid_from() -> None:
 
 def test_json_patch_from_dicts_rejects_invalid_path() -> None:
     with pytest.raises(ValidationError):
-        JsonPatch([{"op": "add", "path": "bad", "value": 1}])  # type: ignore[list-item]  # ty: ignore[invalid-argument-type]
+        JsonPatch([{"op": "add", "path": "bad", "value": 1}])  # type: ignore[list-item, unused-ignore]  # ty: ignore[invalid-argument-type]
 
 
 def test_serialize_preserves_none_value() -> None:
