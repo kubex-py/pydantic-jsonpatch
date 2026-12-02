@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 from enum import Enum
-from typing import Annotated, Any, ClassVar, Literal, Union
+from typing import Annotated, Any, ClassVar, Literal, TypeVar, Union, overload
 
 from pydantic import BaseModel, ConfigDict, Field, RootModel, model_validator
 from pydantic_jsonpointer import JsonPointer
 
 from .constants import HTTP_CONTENT_TYPE_HEADER
+
+_ModelT = TypeVar("_ModelT", bound=BaseModel)
 
 
 class Operation(str, Enum):
@@ -163,6 +165,42 @@ class JsonPatch(RootModel[list[JsonPatchOperation]]):
         """Append a `test` operation and return this patch."""
         self.root.append(JsonPatchTest(path=path, value=value))
         return self
+
+    @overload
+    def apply(self, document: _ModelT) -> _ModelT: ...
+
+    @overload
+    def apply(self, document: Any) -> Any: ...
+
+    def apply(self, document: Any) -> Any:
+        """Return a copy of `document` with the operations applied, in order.
+
+        `document` itself is never changed. If an operation fails, including a `test`,
+        no later operation runs and the error is raised.
+
+        Args:
+            document: A dict, list or Pydantic model, or any nesting of them. Model
+                fields are addressed by their serialization alias, or by name when
+                they have none. JSON objects given as values are validated as usual,
+                so their members use the validation aliases.
+
+        Returns:
+            The patched copy. For a model this is an instance of the same class, and
+            the fields the patch changed are validated after the last operation, in
+            Python mode. As with an assignment, only the model that has the field is
+            validated, not the models around it. For other documents an operation on
+            the path `""` can change the type.
+
+        Raises:
+            JsonPatchError: An operation can't be applied, for example because its
+                path doesn't exist, or because it changes a part of a field, or copies
+                a value, that doesn't validate to itself. `JsonPatchTestFailedError`
+                when a `test` finds a different value.
+            pydantic.ValidationError: The patched values aren't valid for the model.
+        """
+        from ._apply import apply_operations  # imports this module
+
+        return apply_operations(self.root, document)
 
     def serialize(self) -> str:
         """Return the patch as a JSON string, with `from` members spelled `from`."""

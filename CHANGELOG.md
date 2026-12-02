@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `JsonPatch.apply()` applies a patch to a dict, list or Pydantic model and returns a patched
+  copy. It is all-or-nothing: the document passed in is never changed. Model fields changed by
+  the patch are validated; the models around them are not. A failing operation raises
+  `JsonPatchError`, or its subclass `JsonPatchTestFailedError` when a `test` finds a different
+  value.
 - Python 3.15, and free-threaded 3.14 and 3.15, are supported and tested. CI also tests
   pydantic 2.0, the declared minimum, and the latest pydantic 2.
 
