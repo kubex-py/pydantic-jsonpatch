@@ -105,7 +105,7 @@ JsonPatch.model_validate_json('[{"op": "move", "path": "/a/b", "from": "/a"}]')
 
 ## Apply
 
-`apply()` returns a patched copy of a dict, a list or a Pydantic model:
+`apply()` returns a patched copy of a JSON document or a Pydantic model:
 
 ```python
 from pydantic_jsonpatcher import JsonPatch
@@ -147,15 +147,15 @@ pod = JsonPatch().add("/containers/-", {"name": "app"}).apply(Pod())
 pod.containers  # [Container(name='app')]
 ```
 
-With models:
+A model is patched in its JSON form. `apply()` dumps it with `model_dump(mode="json", by_alias=True)`, applies the operations to that JSON, and validates the result as the model's class. So:
 
-- the fields the patch changed are validated after the last operation, also on models with `validate_assignment=True`, and raise `pydantic.ValidationError` when they aren't valid
-- only the innermost model that has the changed field is validated, as with an assignment. The validators of the models around it don't run.
-- values are validated in Python mode, as with an assignment, so a strict model doesn't accept a string for a `datetime`. JSON objects use the validation aliases, also where the path uses a serialization alias.
-- until the final validation a value set by an operation stays plain JSON, so later operations see it as it was set. A member that a JSON object leaves to its default isn't there yet for `replace` (`add` works).
-- a part of a field, like an item of a list, can only be changed if the value of the field validates to itself. This isn't the case for types like `Base64Bytes` and `Json`, or when a value isn't valid: replace the whole field instead. It also can't be changed together with a model in it that doesn't validate to itself after its change, like one with `revalidate_instances="always"` and a `Base64Bytes` field.
-- `copy` and `move` carry the Python value, not its JSON form. A value that doesn't validate to itself can't be copied or moved to a field, also if it is a model.
-- `remove` sets the field to `None`, and fails when the field doesn't accept `None`
-- `test` compares the JSON form of the value, as the model dumps it, but what the patch changed as it was set. Items from the first one that moved, when one was inserted or removed, count as changed.
-- frozen fields and locations inside frozen models can't be changed, but a frozen model can be replaced as a whole
-- fields that aren't declared on the model can't be added, even with `extra="allow"`
+- the whole result is validated, with all of its validators, and `pydantic.ValidationError` is raised when it isn't valid. JSON objects in the patch use the validation aliases.
+- `test` compares the JSON the model dumps, and `copy` and `move` carry JSON
+- `remove` of a field gives it its default, or fails validation when it has none
+- `model_fields_set` of the result is that of the document, plus the fields the patch changed, at any depth. Models given as values in the patch keep theirs.
+- frozen fields and locations inside frozen models can't be changed, but a frozen model can be replaced as a whole. In a union, the class of the value counts: the class of the model in the document, or, for JSON the patch added, the member its discriminator names, or the one pydantic validates it as at that point.
+- a member that isn't a field can only be added with `extra="allow"`, and a field dumped under a `serialization_alias` that validation doesn't read can only be replaced as a whole
+- private attributes of the result have their defaults
+- a model has to survive its JSON form: validating what it dumps must give it back. If it doesn't, for example because of a `SecretStr`, a field with `exclude=True` or only a `serialization_alias`, a model in an `Any` field, or a model in a union whose JSON fits an earlier member, `JsonPatchRoundTripError` is raised before any operation runs.
+
+Documents that aren't models are plain JSON: a dict or list that holds models gives their JSON form, not the models.

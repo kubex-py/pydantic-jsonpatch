@@ -31,3 +31,13 @@ class JsonPatchError(Exception):
 
 class JsonPatchTestFailedError(JsonPatchError):
     """A `test` operation found a different value."""
+
+
+class JsonPatchRoundTripError(ValueError):
+    """A model doesn't survive its JSON form, so a patch can't be applied to it.
+
+    `apply` changes the JSON a model dumps, and validates the result. If validating
+    that JSON doesn't give the model back, the patch would change what it didn't
+    touch: for example a field with only a serialization alias, a `SecretStr`, a field
+    with `exclude=True`, or a model in a union whose JSON fits an earlier member.
+    """

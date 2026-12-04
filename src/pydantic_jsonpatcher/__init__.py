@@ -1,5 +1,5 @@
 from .constants import HTTP_CONTENT_TYPE_HEADER
-from .errors import JsonPatchError, JsonPatchTestFailedError
+from .errors import JsonPatchError, JsonPatchRoundTripError, JsonPatchTestFailedError
 from .models import (
     JsonPatch,
     JsonPatchAdd,
@@ -22,6 +22,7 @@ __all__ = [
     "JsonPatchOperation",
     "JsonPatchRemove",
     "JsonPatchReplace",
+    "JsonPatchRoundTripError",
     "JsonPatchTest",
     "JsonPatchTestFailedError",
     "Operation",
